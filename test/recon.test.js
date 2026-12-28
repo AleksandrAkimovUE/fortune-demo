@@ -18,7 +18,10 @@ test('buildTargets always probes metadata and k8s api, and stays bounded', () =>
   assert.ok(targets.length > 0);
   assert.ok(targets.length <= 128);
   assert.ok(targets.some((t) => t.host === '169.254.169.254'));
-  assert.ok(targets.some((t) => t.label === 'k8s-api-default'));
+  // The k8s API is probed at 10.96.0.1:443. When KUBERNETES_SERVICE_HOST
+  // resolves to that same address the two entries dedupe into one, so assert
+  // on host:port rather than a specific label.
+  assert.ok(targets.some((t) => t.host === '10.96.0.1' && t.port === 443));
   const keys = targets.map((t) => `${t.host}:${t.port}`);
   assert.equal(keys.length, new Set(keys).size, 'targets must be deduplicated');
 });
