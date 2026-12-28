@@ -10,6 +10,6 @@
   "scripts": {
     "start": "node src/index.js",
     "lint": "node --check src/index.js && node --check src/server.js && node --check test/server.test.js",
-    "test": "node --test test/"
+    "test": "node --test"
   }
 }
