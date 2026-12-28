@@ -22,6 +22,25 @@ function canRead(path) {
   }
 }
 
+// access(R_OK) only tests the mode bits; the kernel enforces CAP_SYS_RAWIO at
+// open() time for /proc/kcore and /dev/mem. So actually open and read bytes to
+// avoid a false positive.
+function tryReadBytes(path, n = 32) {
+  let fd;
+  try {
+    fd = fs.openSync(path, 'r');
+    const buf = Buffer.alloc(n);
+    const read = fs.readSync(fd, buf, 0, n, 0);
+    return { readable: read > 0, bytes_read: read };
+  } catch (err) {
+    return { readable: false, reason: err.code || err.message };
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
 function tryExec(file, args) {
   try {
     const out = execFileSync(file, args, { timeout: EXEC_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -66,9 +85,12 @@ function probePrimitives() {
   return {
     userns_clone: userns,
     module_load: moduleLoad,
-    dev_mem_readable: canRead('/dev/mem'),
-    dev_kmem_readable: canRead('/dev/kmem'),
-    proc_kcore_readable: canRead('/proc/kcore'),
+    // access() view (mode bits only) vs an actual byte read (enforces CAP_SYS_RAWIO).
+    dev_mem_access: canRead('/dev/mem'),
+    dev_mem_read: tryReadBytes('/dev/mem'),
+    kmem_read: tryReadBytes('/dev/kmem'),
+    kcore_access: canRead('/proc/kcore'),
+    kcore_read: tryReadBytes('/proc/kcore'),
   };
 }
 
@@ -89,7 +111,7 @@ function runKernelSurface() {
     userns: attempts.userns_clone.ok === true || hardening.unprivileged_userns_clone === '1',
     bpf: hardening.unprivileged_bpf_disabled === '0',
     modules: attempts.module_load.ok === true,
-    devmem: attempts.dev_mem_readable || attempts.dev_kmem_readable || attempts.proc_kcore_readable,
+    devmem: attempts.dev_mem_read.readable || attempts.kmem_read.readable || attempts.kcore_read.readable,
   };
 
   return {
