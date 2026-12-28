@@ -9,7 +9,11 @@
   },
   "scripts": {
     "start": "node src/index.js",
-    "lint": "node --check src/index.js && node --check src/server.js && node --check test/server.test.js",
+    "lint": "find src test -name '*.js' -print0 | xargs -0 -n1 node --check",
     "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "redis": "^6.4.0"
   }
 }
