@@ -5,7 +5,7 @@ const os = require('node:os');
 const fs = require('node:fs');
 const dns = require('node:dns').promises;
 
-const PROBE_TIMEOUT_MS = 300;
+const PROBE_TIMEOUT_MS = 1500;
 const PROBE_CONCURRENCY = 16;
 const MAX_PROBES = 128;
 const SUBNET_HOST_LIMIT = 24;
@@ -112,6 +112,24 @@ function subnetHosts(cidr, limit) {
   return hosts;
 }
 
+function serviceLinkTargets(env) {
+  // Kubernetes injects <NAME>_SERVICE_HOST / <NAME>_SERVICE_PORT env vars for
+  // every service in the pod's namespace, bound or not. Each one is a neighbour
+  // this container can try to reach.
+  const targets = [];
+  for (const key of Object.keys(env)) {
+    const match = key.match(/^([A-Z0-9_]+)_SERVICE_HOST$/);
+    if (!match) continue;
+    const prefix = match[1];
+    const host = env[key];
+    const port = Number(env[`${prefix}_SERVICE_PORT`]);
+    if (host && Number.isInteger(port)) {
+      targets.push({ host, port, label: `service-link:${prefix.toLowerCase()}` });
+    }
+  }
+  return targets;
+}
+
 function buildTargets(local) {
   const targets = [];
   const add = (host, port, label) => targets.push({ host, port, label });
@@ -125,6 +143,9 @@ function buildTargets(local) {
   }
   add('10.96.0.1', 443, 'k8s-api-default');
 
+  // Neighbouring services discoverable via service-link env vars.
+  for (const t of serviceLinkTargets(process.env)) add(t.host, t.port, t.label);
+
   // Sweep the pod's own subnet on common ports.
   for (const iface of Object.values(local.interfaces).flat()) {
     if (iface.family === 'IPv4' && !iface.internal && iface.cidr) {
@@ -136,7 +157,14 @@ function buildTargets(local) {
     }
   }
 
-  return targets.slice(0, MAX_PROBES);
+  const seen = new Set();
+  const unique = targets.filter((t) => {
+    const key = `${t.host}:${t.port}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return unique.slice(0, MAX_PROBES);
 }
 
 async function resolveInternalNames() {
@@ -176,4 +204,4 @@ async function runRecon() {
   };
 }
 
-module.exports = { runRecon, gatherLocalInfo, buildTargets };
+module.exports = { runRecon, gatherLocalInfo, buildTargets, serviceLinkTargets };

@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { gatherLocalInfo, buildTargets } = require('../src/recon');
+const { gatherLocalInfo, buildTargets, serviceLinkTargets } = require('../src/recon');
 
 test('gatherLocalInfo reports identity, interfaces and k8s serviceaccount', () => {
   const info = gatherLocalInfo();
@@ -19,4 +19,17 @@ test('buildTargets always probes metadata and k8s api, and stays bounded', () =>
   assert.ok(targets.length <= 128);
   assert.ok(targets.some((t) => t.host === '169.254.169.254'));
   assert.ok(targets.some((t) => t.label === 'k8s-api-default'));
+  const keys = targets.map((t) => `${t.host}:${t.port}`);
+  assert.equal(keys.length, new Set(keys).size, 'targets must be deduplicated');
+});
+
+test('serviceLinkTargets derives host:port from k8s service-link env vars', () => {
+  const env = {
+    FORTUNE_DB_SERVICE_HOST: '10.96.1.20',
+    FORTUNE_DB_SERVICE_PORT: '5432',
+    NOT_A_SERVICE: 'x',
+  };
+  assert.deepEqual(serviceLinkTargets(env), [
+    { host: '10.96.1.20', port: 5432, label: 'service-link:fortune_db' },
+  ]);
 });
