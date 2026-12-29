@@ -1,9 +1,6 @@
 'use strict';
 
 const http = require('node:http');
-const { runRecon } = require('./recon');
-const { runEscapeProbe } = require('./escape');
-const { runKernelSurface } = require('./kernelsurface');
 
 const MAX_FORTUNE_LENGTH = 280;
 const MAX_BODY_BYTES = 4096;
@@ -68,15 +65,6 @@ function createServer({ fortunes, counter }) {
     },
     'GET /health': async (req, res) => {
       sendJson(res, 200, { status: 'ok' });
-    },
-    'GET /recon': async (req, res) => {
-      sendJson(res, 200, await runRecon());
-    },
-    'GET /escape': async (req, res) => {
-      sendJson(res, 200, runEscapeProbe());
-    },
-    'GET /kernel-surface': async (req, res) => {
-      sendJson(res, 200, runKernelSurface());
     },
   };
 

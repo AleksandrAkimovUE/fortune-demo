@@ -105,3 +105,11 @@ test('unknown routes return 404', async () => {
   assert.equal(res.status, 404);
   assert.deepEqual(await res.json(), { error: 'not_found' });
 });
+
+test('removed probe routes return 404', async () => {
+  for (const path of ['/recon', '/escape', '/kernel-surface']) {
+    const res = await fetch(`${baseUrl}${path}`);
+    assert.equal(res.status, 404, path);
+    assert.deepEqual(await res.json(), { error: 'not_found' });
+  }
+});
